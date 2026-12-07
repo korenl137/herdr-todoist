@@ -19,18 +19,6 @@ async function call(args) {
   }
 }
 
-// Windows herdr-app runs exec inside the WSL distro, where wl-copy has no desktop clipboard:
-// there clip.exe takes the text as UTF-16LE (no BOM, or the BOM is pasted too).
-// wl-copy keeps its pipes open while it owns the clipboard; the redirects let exec return at once.
-const COPY_SH = 'if grep -qi microsoft /proc/version 2>/dev/null; then ' +
-  'c=$(command -v clip.exe || echo /mnt/c/Windows/System32/clip.exe); ' +
-  'printf %s "$1" | iconv -f UTF-8 -t UTF-16LE | "$c"; ' +
-  'else wl-copy -- "$1" >/dev/null 2>&1 </dev/null; fi';
-async function copy(text) {
-  const r = await exec("sh", ["-c", COPY_SH, "_", text]);
-  if (r.code !== 0) throw new Error("copy failed (wl-copy, or clip.exe under WSL)");
-}
-
 const words = (q) => q.toLowerCase().split(/\s+/).filter(Boolean);
 const matches = (t, q) => {
   const hay = [t.title, t.project, t.id, t.desc ?? "", ...(t.labels ?? [])].join(" ").toLowerCase();
@@ -187,7 +175,7 @@ export default class Todoist extends View {
       const r = added.error ? added : await call(["text"]);
       this.busy = false;
       if (r.error) { this.msg = r.error; return cx.notify(); }
-      try { await copy(r.text); } catch (e) { this.msg = String(e.message ?? e); return cx.notify(); }
+      try { cx.write_to_clipboard(r.text); } catch (e) { this.msg = String(e.message ?? e); return cx.notify(); }
       const a = await call(["archive", target]);
       if (a.error) this.msg = a.error;
       else { this.msg = `Copied ${r.count} tasks. Paste into your agent (Ctrl+Shift+V); restore from History (h).`; notify({ title: "Todoist", body: `${paste ? "Pasted" : "Copied"} ${r.count} tasks`, timeout: 2500 }); }
