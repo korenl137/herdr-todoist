@@ -10,7 +10,6 @@ copy the cart as one line, paste it into an agent. The plugin never writes to To
 
 - the [`td`](https://github.com/Doist/todoist-cli) CLI (`@doist/todoist-cli`, Node >= 24); default `~/.local/share/td`, override with `TD_HOME`
 - `TODOIST_API_TOKEN=...` in `~/.config/todoist/.env` (override with `TODOIST_ENV`); only the binary reads it and passes it to `td`
-- `wl-copy` (package `wl-clipboard`) for the clipboard; under WSL (Windows herdr-app) the mod uses `clip.exe` and `iconv` instead
 
 ## Install
 
