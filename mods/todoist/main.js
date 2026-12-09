@@ -3,35 +3,38 @@
 // All data and the cart live in the `herdr-todoist` binary (Rust); this file only draws and calls it.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { exec, focused, notify, props, closeOverlay, run, theme, machines } from "herdr";
-import { pickHost, text } from "./host.js";
+import { exec, focused, notify, props, closeOverlay, run, theme, machines, checking } from "herdr";
+import { makeLocator, text } from "./host.js";
 
 const BIN = "herdr-todoist";
 const W = 1000, H = 620, TREE_W = 250;
 const ROW = 30, TREE_ROW = 28;     // fixed row heights: the virtual lists place rows by these
 
-// Where the binary runs: this computer when it has one (Linux, macOS, Windows with WSL), else the first
-// connected machine that does. A machine without it, such as a Windows PC without WSL, then borrows
-// that machine's binary, `td` and token; the cart and history live there too.
-let found = null;            // Promise of the host; reset whenever it fails so the next call looks again
+// Where the binary runs: this computer when it can start one (Linux, macOS, Windows with WSL), else the
+// first connected machine (by name) that can. A Windows PC without WSL then borrows that machine's binary,
+// `td` and token; the cart and history live there too. "Can start" means exec did not reject: a binary
+// that runs but fails shows its own error instead of silently moving to another machine's cart.
 let shown = null;            // the machine name for the header, null on this computer
-const probe = async (on) => {
-  try { const r = await exec(BIN, ["cart"], { on, timeout: 8000 }); return r.code === 0 && Array.isArray(JSON.parse(r.stdout)); } catch { return false; }
-};
-const locate = () => (found ??= pickHost(machines().filter((m) => m.name && m.layout !== "unavailable").map((m) => m.name), probe).then((on) => (shown = on ?? null, on)));
+const probe = (on) => exec(BIN, ["cart"], { on, timeout: 8000 }).then(() => true, () => false);
+const where = makeLocator(() => machines().filter((m) => m.name && m.layout === "ready").map((m) => m.name), probe);
+const locate = () => where.locate().then((on) => (shown = on ?? null, on));
 
-// The binary prints JSON for success and for failure ({"error": ...}).
-async function call(args) {
-  const on = await locate();
+// The binary prints JSON for success and for failure ({"error": ...}). `pin` ({ on }) keeps a multi-call
+// sequence on one machine, so a lost machine fails the sequence instead of splitting it across two carts.
+async function call(args, pin) {
+  const on = pin ? pin.on : await locate();
   if (on === undefined) {
-    found = null;
+    where.reset();
     return { error: `${BIN} not found here or on a connected machine. Install: cargo install --path ~/Projects/herdr-todoist` };
   }
   try {
     const r = await exec(BIN, args, { on });
-    try { const j = JSON.parse(r.stdout); return j?.error ? { error: text(j.error) } : j; } catch { return { error: (r.stderr || r.stdout || "no output").trim() }; }
+    try {
+      const j = JSON.parse(r.stdout);
+      return j == null ? { error: "no output" } : j.error ? { error: text(j.error) } : j;
+    } catch { return { error: (r.stderr || r.stdout || "no output").trim() }; }
   } catch (e) {
-    found = null;
+    where.reset();
     return { error: `cannot run ${BIN}${on ? ` on ${on}` : ""}: ${text(e)}` };
   }
 }
@@ -89,6 +92,7 @@ export default class Todoist extends View {
     this.handle = cx.focus_handle();
     this.handle.focus();
     cx.timer.after(300, () => { if (!this.typing) this.handle.focus(); });
+    if (checking()) return; // `herdr-app check` runs init for real; do not probe machines then
     this.reload(cx, true);
   }
 
@@ -188,12 +192,13 @@ export default class Todoist extends View {
     const target = focused()?.agent ?? focused()?.terminal ?? "clipboard";
     this.busy = true; cx.notify();
     cx.spawn(async (cx) => {
-      const added = this.cart.length ? {} : await call(["toggle", JSON.stringify(task)]);
-      const r = added.error ? added : await call(["text"]);
+      const pin = { on: await locate() };
+      const added = this.cart.length ? {} : await call(["toggle", JSON.stringify(task)], pin);
+      const r = added.error ? added : await call(["text"], pin);
       this.busy = false;
       if (r.error) { this.msg = r.error; return cx.notify(); }
       try { cx.write_to_clipboard(r.text); } catch (e) { this.msg = String(e.message ?? e); return cx.notify(); }
-      const a = await call(["archive", target]);
+      const a = await call(["archive", target], pin);
       if (a.error) this.msg = a.error;
       else { this.msg = `Copied ${r.count} tasks. Paste into your agent (Ctrl+Shift+V); restore from History (h).`; notify({ title: "Todoist", body: `${paste ? "Pasted" : "Copied"} ${r.count} tasks`, timeout: 2500 }); }
       this.refreshCart(cx);
