@@ -7,3 +7,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo test --locked
       - run: python3 legacy/test_tdcart.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/*.test.mjs
