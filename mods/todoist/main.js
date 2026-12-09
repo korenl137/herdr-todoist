@@ -11,7 +11,7 @@ const W = 1000, H = 620, TREE_W = 250;
 const ROW = 30, TREE_ROW = 28;     // fixed row heights: the virtual lists place rows by these
 
 // Where the binary runs: this computer when it can start one (Linux, macOS, Windows with WSL), else the
-// first connected machine (by name) that can. A Windows PC without WSL then borrows that machine's binary,
+// first connected machine (by name) that can; after a failure the machine that last worked is tried first. A Windows PC without WSL then borrows that machine's binary,
 // `td` and token; the cart and history live there too. "Can start" means exec did not reject: a binary
 // that runs but fails shows its own error instead of silently moving to another machine's cart.
 let shown = null;            // the machine name for the header, null on this computer
@@ -31,11 +31,11 @@ async function call(args, pin) {
     const r = await exec(BIN, args, { on });
     try {
       const j = JSON.parse(r.stdout);
-      return j == null ? { error: "no output" } : j.error ? { error: text(j.error) } : j;
-    } catch { return { error: (r.stderr || r.stdout || "no output").trim() }; }
+      return j == null ? { error: "no output" } : j.error != null ? { error: text(j.error, `${BIN} ${args[0]} failed: no message`) } : j;
+    } catch { return { error: (r.stderr || "").trim() || (r.stdout || "").trim() || `${BIN} ${args[0]}: no output` }; }
   } catch (e) {
     where.reset();
-    return { error: `cannot run ${BIN}${on ? ` on ${on}` : ""}: ${text(e)}` };
+    return { error: `cannot run ${BIN} ${args[0]}${on ? ` on ${on}` : ""}: ${text(e)}` };
   }
 }
 
@@ -197,7 +197,7 @@ export default class Todoist extends View {
       const r = added.error ? added : await call(["text"], pin);
       this.busy = false;
       if (r.error) { this.msg = r.error; return cx.notify(); }
-      try { cx.write_to_clipboard(r.text); } catch (e) { this.msg = String(e.message ?? e); return cx.notify(); }
+      try { cx.write_to_clipboard(r.text); } catch (e) { this.msg = text(e, "cannot write to clipboard: no message"); return cx.notify(); }
       const a = await call(["archive", target], pin);
       if (a.error) this.msg = a.error;
       else { this.msg = `Copied ${r.count} tasks. Paste into your agent (Ctrl+Shift+V); restore from History (h).`; notify({ title: "Todoist", body: `${paste ? "Pasted" : "Copied"} ${r.count} tasks`, timeout: 2500 }); }
