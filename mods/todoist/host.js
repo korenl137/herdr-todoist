@@ -5,11 +5,23 @@ export async function pickHost(names, probe) {
   return undefined;
 }
 
-// Looks once and remembers; reset() makes the next locate() look again.
+// Looks once and remembers; reset() makes the next locate() look again, trying the machine that last
+// worked first (sticky), then the usual order. shortcut: last lives in memory only, one run of the mod.
 export function makeLocator(listNames, probe) {
-  let found = null;
-  return { locate: () => (found ??= pickHost(listNames(), probe)), reset: () => { found = null; } };
+  let found = null, last; // last: undefined = none yet, null = this computer
+  const look = async () => {
+    if (last !== undefined && await probe(last)) return last;
+    const bad = last; last = undefined;
+    const on = await pickHost(listNames(), (m) => m !== bad && probe(m)); // bad was just probed
+    if (on !== undefined) last = on;
+    return on;
+  };
+  return { locate: () => (found ??= look()), reset: () => { found = null; } };
 }
 
-// herdr and the binary report some failures as {message}; the dialog shows text.
-export const text = (e) => (typeof e === "string" ? e : e?.message ?? JSON.stringify(e) ?? String(e));
+// herdr and the binary report some failures as {message}; the dialog shows text. Never blank: a blank
+// error reads as success in call() and shows nothing in the status line, so `fallback` stands in.
+export const text = (e, fallback = "no message") => {
+  const s = typeof e === "string" ? e : e?.message ?? JSON.stringify(e) ?? String(e);
+  return s.trim() ? s : fallback;
+};

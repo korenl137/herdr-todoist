@@ -31,11 +31,11 @@ async function call(args, pin) {
     const r = await exec(BIN, args, { on });
     try {
       const j = JSON.parse(r.stdout);
-      return j == null ? { error: "no output" } : j.error ? { error: text(j.error) } : j;
-    } catch { return { error: (r.stderr || r.stdout || "no output").trim() }; }
+      return j == null ? { error: "no output" } : j.error != null ? { error: text(j.error, `${BIN} ${args[0]} failed: no message`) } : j;
+    } catch { return { error: (r.stderr || r.stdout || "").trim() || `${BIN} ${args[0]}: no output` }; }
   } catch (e) {
     where.reset();
-    return { error: `cannot run ${BIN}${on ? ` on ${on}` : ""}: ${text(e)}` };
+    return { error: `cannot run ${BIN} ${args[0]}${on ? ` on ${on}` : ""}: ${text(e)}` };
   }
 }
 
@@ -197,7 +197,7 @@ export default class Todoist extends View {
       const r = added.error ? added : await call(["text"], pin);
       this.busy = false;
       if (r.error) { this.msg = r.error; return cx.notify(); }
-      try { cx.write_to_clipboard(r.text); } catch (e) { this.msg = String(e.message ?? e); return cx.notify(); }
+      try { cx.write_to_clipboard(r.text); } catch (e) { this.msg = text(e, "cannot write to clipboard: no message"); return cx.notify(); }
       const a = await call(["archive", target], pin);
       if (a.error) this.msg = a.error;
       else { this.msg = `Copied ${r.count} tasks. Paste into your agent (Ctrl+Shift+V); restore from History (h).`; notify({ title: "Todoist", body: `${paste ? "Pasted" : "Copied"} ${r.count} tasks`, timeout: 2500 }); }
