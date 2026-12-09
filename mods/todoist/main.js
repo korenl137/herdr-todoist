@@ -3,19 +3,36 @@
 // All data and the cart live in the `herdr-todoist` binary (Rust); this file only draws and calls it.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { exec, focused, notify, props, closeOverlay, run, theme } from "herdr";
+import { exec, focused, notify, props, closeOverlay, run, theme, machines } from "herdr";
+import { pickHost, text } from "./host.js";
 
 const BIN = "herdr-todoist";
 const W = 1000, H = 620, TREE_W = 250;
 const ROW = 30, TREE_ROW = 28;     // fixed row heights: the virtual lists place rows by these
 
+// Where the binary runs: this computer when it has one (Linux, macOS, Windows with WSL), else the first
+// connected machine that does. A machine without it, such as a Windows PC without WSL, then borrows
+// that machine's binary, `td` and token; the cart and history live there too.
+let found = null;            // Promise of the host; reset whenever it fails so the next call looks again
+let shown = null;            // the machine name for the header, null on this computer
+const probe = async (on) => {
+  try { const r = await exec(BIN, ["cart"], { on, timeout: 8000 }); return r.code === 0 && Array.isArray(JSON.parse(r.stdout)); } catch { return false; }
+};
+const locate = () => (found ??= pickHost(machines().filter((m) => m.name && m.layout !== "unavailable").map((m) => m.name), probe).then((on) => (shown = on ?? null, on)));
+
 // The binary prints JSON for success and for failure ({"error": ...}).
 async function call(args) {
+  const on = await locate();
+  if (on === undefined) {
+    found = null;
+    return { error: `${BIN} not found here or on a connected machine. Install: cargo install --path ~/Projects/herdr-todoist` };
+  }
   try {
-    const r = await exec(BIN, args);
-    try { return JSON.parse(r.stdout); } catch { return { error: (r.stderr || r.stdout || "no output").trim() }; }
+    const r = await exec(BIN, args, { on });
+    try { const j = JSON.parse(r.stdout); return j?.error ? { error: text(j.error) } : j; } catch { return { error: (r.stderr || r.stdout || "no output").trim() }; }
   } catch (e) {
-    return { error: `cannot run ${BIN}: ${e}. Install: cargo install --path ~/Projects/herdr-todoist` };
+    found = null;
+    return { error: `cannot run ${BIN}${on ? ` on ${on}` : ""}: ${text(e)}` };
   }
 }
 
@@ -274,7 +291,7 @@ export default class Todoist extends View {
     const root = v_flex().id("todoist").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .w(W).h(H).min_h(0).p(14).gap(8).bg(t.popover).text_size(13).text_color(t.foreground);
     const header = h_flex().h(28).flex_none().items_center().gap(10)
-      .child(div().text_size(15).font_semibold().child("Todoist"))
+      .child(div().text_size(15).font_semibold().child(shown ? `Todoist · ${shown}` : "Todoist"))
       .child(div().w(60).flex_none().text_size(11).text_color(t.dim).child(this.busy ? "working…" : ""))  // fixed width: the shortcut hints must not shift
       .child(div().flex_1().min_w(0).text_size(11).text_color(t.dim).truncate().child("↑↓ move · →/Tab tasks · b cart · Space add/remove · Enter paste · c copy · / search · v detail · h history · ^R refresh · ^X clear cart · Esc"));
     const status = div().h(16).flex_none().text_size(11.5).text_color(t.muted).truncate().child(this.msg);
