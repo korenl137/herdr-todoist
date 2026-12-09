@@ -11,7 +11,7 @@ const W = 1000, H = 620, TREE_W = 250;
 const ROW = 30, TREE_ROW = 28;     // fixed row heights: the virtual lists place rows by these
 
 // Where the binary runs: this computer when it can start one (Linux, macOS, Windows with WSL), else the
-// first connected machine (by name) that can. A Windows PC without WSL then borrows that machine's binary,
+// first connected machine (by name) that can; after a failure the machine that last worked is tried first. A Windows PC without WSL then borrows that machine's binary,
 // `td` and token; the cart and history live there too. "Can start" means exec did not reject: a binary
 // that runs but fails shows its own error instead of silently moving to another machine's cart.
 let shown = null;            // the machine name for the header, null on this computer
@@ -32,7 +32,7 @@ async function call(args, pin) {
     try {
       const j = JSON.parse(r.stdout);
       return j == null ? { error: "no output" } : j.error != null ? { error: text(j.error, `${BIN} ${args[0]} failed: no message`) } : j;
-    } catch { return { error: (r.stderr || r.stdout || "").trim() || `${BIN} ${args[0]}: no output` }; }
+    } catch { return { error: (r.stderr || "").trim() || (r.stdout || "").trim() || `${BIN} ${args[0]}: no output` }; }
   } catch (e) {
     where.reset();
     return { error: `cannot run ${BIN} ${args[0]}${on ? ` on ${on}` : ""}: ${text(e)}` };

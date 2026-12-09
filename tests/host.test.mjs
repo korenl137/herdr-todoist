@@ -71,6 +71,21 @@ test("text() keeps strings and unwraps error objects", () => {
   assert.equal(text(undefined), "undefined");
 });
 
+test("text() copes with a non-string message", () => {
+  assert.equal(text({ message: 0 }), "0");
+  assert.equal(text({ message: null }), '{"message":null}');
+});
+
+test("a sticky machine that left the list is not probed", async () => {
+  const asked = [];
+  let names = ["b"];
+  const loc = makeLocator(() => names, async (on) => { asked.push(on); return on === "b" || on === "c"; });
+  assert.equal(await loc.locate(), "b");
+  names = ["c"]; asked.length = 0; loc.reset();
+  assert.equal(await loc.locate(), "c");
+  assert.deepEqual(asked, [null, "c"]);
+});
+
 test("text() never returns a blank string", () => {
   assert.equal(text(""), "no message");
   assert.equal(text({ message: "  " }), "no message");
