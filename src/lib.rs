@@ -1,5 +1,7 @@
-//! Core of the Todoist picker: data from the `td` CLI, the cart and its history.
+//! Core of the Todoist picker: data from the `td` CLI (the dashboard asks the API itself), the cart and its history.
 //! Every public function returns plain data; `main.rs` prints it as JSON for the JS mod.
+
+pub mod dashboard;
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -43,7 +45,7 @@ impl Env {
     fn history(&self) -> PathBuf { self.dir.join("history.jsonl") }
 }
 
-/// Reads TODOIST_API_TOKEN from an env file. The token only ever goes to `td`'s environment.
+/// Reads TODOIST_API_TOKEN from an env file. The token only goes to `td`'s environment and, for the dashboard, to api.todoist.com.
 pub fn read_token(file: &Path) -> Result<String> {
     let text = fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
     text.lines()
@@ -116,7 +118,10 @@ pub fn workspace(env: &Env) -> Result<Workspace> {
 fn write_atomic(path: &Path, text: &str) -> Result<()> {
     if let Some(d) = path.parent() { fs::create_dir_all(d)?; }
     let tmp = path.with_extension("tmp");
-    fs::write(&tmp, text)?;
+    let mut open = fs::OpenOptions::new();
+    open.write(true).create(true).truncate(true);
+    #[cfg(unix)] std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600); // task text is private
+    std::io::Write::write_all(&mut open.open(&tmp)?, text.as_bytes())?;
     fs::rename(tmp, path)?;
     Ok(())
 }
