@@ -69,3 +69,7 @@ test("host.js is the picker's copy (a mod folder installs on its own)", () => {
   const read = (m) => readFileSync(new URL(`../mods/${m}/host.js`, import.meta.url), "utf8");
   assert.equal(read("dashboard"), read("todoist"));
 });
+
+test("the mods read Ctrl where herdr puts it", () => {
+  for (const m of ["dashboard", "todoist"]) assert.doesNotMatch(readFileSync(new URL(`../mods/${m}/main.js`, import.meta.url), "utf8"), /\be\.(ctrl|shift|alt)\b/);
+});
