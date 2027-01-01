@@ -16,6 +16,8 @@ struct Cli {
 enum Cmd {
     /// Projects, favourite filters with their tasks, and all open tasks.
     Workspace,
+    /// One project's tasks with state, dates and progress (needs dashboard.json). --cached: from the last answer, no network.
+    Dashboard { #[arg(long)] cached: bool },
     /// The cart.
     Cart,
     /// Add or remove one task (JSON on the command line).
@@ -44,6 +46,7 @@ fn run(c: Cli) -> Result<serde_json::Value> {
     h::migrate_old(&env, &home.join(".config/herdr/plugins/config/herdr-todoist"));
     Ok(match c.cmd {
         Cmd::Workspace => serde_json::to_value(h::workspace(&env)?)?,
+        Cmd::Dashboard { cached } => serde_json::to_value(h::dashboard::dashboard(&env, cached)?)?,
         Cmd::Cart => serde_json::to_value(h::load_cart(&env)?)?,
         Cmd::Toggle { task } => serde_json::json!({ "in": h::toggle(&env, &serde_json::from_str(&task)?)? }),
         Cmd::Clear => { h::save_cart(&env, &[])?; serde_json::json!({ "ok": true }) }

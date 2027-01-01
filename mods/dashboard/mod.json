@@ -1,0 +1,2 @@
+{ "place": "none", "title": "Todoist dashboard", "overlay": { "kind": "dialog", "width": 1180, "height": 760 },
+  "palette": [{ "title": "Todoist dashboard", "command": "mod.open", "args": { "name": "dashboard" }, "words": "todoist research progress today week" }] }

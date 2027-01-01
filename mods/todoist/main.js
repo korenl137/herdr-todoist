@@ -257,8 +257,8 @@ export default class Todoist extends View {
       this.input.set_value(""); this.query = "";
     }
     else if (k === "/") { this.focus = "tasks"; this.input.focus(); }
-    else if (k === "r" && e.ctrl) this.reload(cx, false);
-    else if (k === "x" && e.ctrl) this.act(cx, ["clear"], null, (cx) => this.refreshCart(cx));
+    else if (k === "r" && e.modifiers.control) this.reload(cx, false);
+    else if (k === "x" && e.modifiers.control) this.act(cx, ["clear"], null, (cx) => this.refreshCart(cx));
     else if (this.focus === "tree") {
       if (k === "down") this.moveTree(1);
       else if (k === "up") this.moveTree(-1);
